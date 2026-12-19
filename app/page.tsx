@@ -31,6 +31,18 @@ function mapNote(row: any): Note {
   };
 }
 
+function OnlineIcon({ online }: { online: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-2 text-xs font-medium" title={online ? "Online / Connected" : "Offline"}>
+      <span className="relative flex h-3 w-3">
+        {online && <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />}
+        <span className={`relative inline-flex rounded-full h-3 w-3 ${online ? "bg-emerald-400 shadow-[0_0_10px_2px_rgba(52,211,153,0.8)]" : "bg-rose-500"}`} />
+      </span>
+      <span className={online ? "text-emerald-300" : "text-rose-300"}>{online ? "Online" : "Offline"}</span>
+    </span>
+  );
+}
+
 export default function Home() {
   const [notes, setNotes] = useState<Note[]>([]);
   const [search, setSearch] = useState("");
@@ -45,6 +57,40 @@ export default function Home() {
     typeof window !== "undefined" && localStorage.getItem("notes-view") === "list" ? "list" : "card"
   );
   useEffect(() => { localStorage.setItem("notes-view", view); }, [view]);
+
+  const [user, setUser] = useState<any>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [authError, setAuthError] = useState("");
+  const [authMsg, setAuthMsg] = useState("");
+  const [online, setOnline] = useState(() => typeof navigator !== "undefined" ? navigator.onLine : true);
+
+  useEffect(() => {
+    const on = () => setOnline(true), off = () => setOnline(false);
+    window.addEventListener("online", on);
+    window.addEventListener("offline", off);
+    return () => { window.removeEventListener("online", on); window.removeEventListener("offline", off); };
+  }, []);
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => { setUser(data.session?.user ?? null); setAuthLoading(false); });
+    const { data: l } = supabase.auth.onAuthStateChange((_e, session) => { setUser(session?.user ?? null); setAuthLoading(false); });
+    return () => l.subscription.unsubscribe();
+  }, []);
+
+  async function signIn(e: React.FormEvent) {
+    e.preventDefault(); setAuthError(""); setAuthMsg("");
+    const { error } = await supabase.auth.signInWithPassword({ email, password });
+    if (error) setAuthError(error.message);
+  }
+  async function signUp() {
+    setAuthError(""); setAuthMsg("");
+    const { error } = await supabase.auth.signUp({ email, password });
+    if (error) setAuthError(error.message);
+    else setAuthMsg("Account created. If email confirmation is on, check your inbox, then sign in.");
+  }
+  async function signOut() { await supabase.auth.signOut(); setNotes([]); }
 
   async function load() {
     const { data, error } = await supabase
@@ -61,7 +107,7 @@ export default function Home() {
     }
     setLoading(false);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { if (user) load(); }, [user]);
 
   const filtered = useMemo(() => {
     const q = search.toLowerCase();
@@ -109,11 +155,44 @@ export default function Home() {
 
   function startEdit(n:Note){ setEditing(n); setTitle(n.title||""); setContent(n.content); setColor(n.color); window.scrollTo({top:0,behavior:"smooth"}); }
 
+  if (authLoading) return (
+    <main className="min-h-screen bg-[radial-gradient(ellipse_at_top,#312e81,transparent_55%)] px-4 py-8 grid place-items-center">
+      <div className="text-center space-y-3"><OnlineIcon online={online} /><p className="text-zinc-400">Loading...</p></div>
+    </main>
+  );
+
+  if (!user) return (
+    <main className="min-h-screen bg-[radial-gradient(ellipse_at_top,#312e81,transparent_55%)] px-4 py-8 grid place-items-center">
+      <form onSubmit={signIn} className="w-full max-w-sm rounded-3xl border border-zinc-800 bg-zinc-900/80 p-6 space-y-4 shadow-2xl">
+        <div className="flex items-center justify-between">
+          <h1 className="text-3xl font-bold">Notes</h1>
+          <OnlineIcon online={online} />
+        </div>
+        <p className="text-zinc-400 text-sm">Sign in to continue</p>
+        {authError && <div className="rounded-xl bg-rose-950 border border-rose-800 p-3 text-rose-200 text-sm">{authError}</div>}
+        {authMsg && <div className="rounded-xl bg-emerald-950 border border-emerald-800 p-3 text-emerald-200 text-sm">{authMsg}</div>}
+        <input value={email} onChange={e=>setEmail(e.target.value)} type="email" required placeholder="Email" className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-4 py-3 outline-none focus:border-violet-500" />
+        <input value={password} onChange={e=>setPassword(e.target.value)} type="password" required placeholder="Password" className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-4 py-3 outline-none focus:border-violet-500" />
+        <button className="w-full px-5 py-3 rounded-xl bg-violet-600 hover:bg-violet-500 font-semibold">Sign In</button>
+        <button type="button" onClick={signUp} className="w-full px-5 py-3 rounded-xl bg-zinc-800 hover:bg-zinc-700 font-semibold">Create Account</button>
+      </form>
+    </main>
+  );
+
   return (
     <main className="min-h-screen bg-[radial-gradient(ellipse_at_top,#312e81,transparent_55%)] px-4 py-8">
       <div className="mx-auto max-w-5xl">
-        <h1 className="text-4xl font-bold">Notes</h1>
-        <p className="text-zinc-400 mt-1">Saved to Supabase database</p>
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-4xl font-bold">Notes</h1>
+            <p className="text-zinc-400 mt-1">Saved to Supabase database</p>
+          </div>
+          <div className="flex items-center gap-3">
+            <OnlineIcon online={online} />
+            <span className="text-sm text-zinc-400 hidden sm:inline">{user.email}</span>
+            <button onClick={signOut} className="px-3 py-2 rounded-xl bg-zinc-800 text-sm">Sign Out</button>
+          </div>
+        </div>
 
         <form onSubmit={save} className="mt-6 rounded-3xl border border-zinc-800 bg-zinc-900/80 p-5 space-y-3">
           <input value={title} onChange={e=>setTitle(e.target.value)} placeholder="Title (optional)" className="w-full rounded-xl bg-zinc-950 border border-zinc-800 px-4 py-3 outline-none focus:border-violet-500" />
