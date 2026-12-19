@@ -41,6 +41,10 @@ export default function Home() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [view, setView] = useState<"card"|"list">(() =>
+    typeof window !== "undefined" && localStorage.getItem("notes-view") === "list" ? "list" : "card"
+  );
+  useEffect(() => { localStorage.setItem("notes-view", view); }, [view]);
 
   async function load() {
     const { data, error } = await supabase
@@ -125,9 +129,15 @@ export default function Home() {
           </div>
         </form>
 
-        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search notes..." className="mt-6 w-full rounded-xl bg-zinc-900 border border-zinc-800 px-4 py-3 outline-none focus:border-violet-500" />
+        <div className="mt-6 flex gap-2">
+          <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search notes..." className="flex-1 rounded-xl bg-zinc-900 border border-zinc-800 px-4 py-3 outline-none focus:border-violet-500" />
+          <div className="flex rounded-xl border border-zinc-800 bg-zinc-900 p-1 shrink-0">
+            <button type="button" onClick={()=>setView("card")} title="Card view" className={`px-3 py-2 rounded-lg text-sm font-semibold ${view==="card"?"bg-violet-600 text-white":"text-zinc-400 hover:text-white"}`}>▦ Card</button>
+            <button type="button" onClick={()=>setView("list")} title="List view" className={`px-3 py-2 rounded-lg text-sm font-semibold ${view==="list"?"bg-violet-600 text-white":"text-zinc-400 hover:text-white"}`}>☰ List</button>
+          </div>
+        </div>
         {error && <div className="mt-4 rounded-xl bg-rose-950 border border-rose-800 p-4 text-rose-200">{error}</div>}
-        {loading ? <p className="mt-8 text-zinc-400">Loading...</p> : (
+        {loading ? <p className="mt-8 text-zinc-400">Loading...</p> : view === "card" ? (
           <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {filtered.map(n=>(
               <article key={n.id} className={`rounded-3xl border p-5 flex flex-col ${COLORS[n.color]||COLORS.default}`}>
@@ -138,6 +148,24 @@ export default function Home() {
                 <p className="mt-2 text-sm text-zinc-300 whitespace-pre-wrap break-words flex-1">{(n.content||"").slice(0,500)}</p>
                 <p className="mt-4 text-xs text-zinc-500">{new Date(n.updatedAt).toLocaleString()}</p>
                 <div className="mt-3 flex gap-2">
+                  <button onClick={()=>startEdit(n)} className="px-3 py-1.5 rounded-lg bg-white/10 text-sm">Edit</button>
+                  <button onClick={()=>remove(n.id)} className="px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 text-sm">Delete</button>
+                </div>
+              </article>
+            ))}
+            {!filtered.length && <p className="text-zinc-500">No notes yet.</p>}
+          </div>
+        ) : (
+          <div className="mt-6 space-y-3">
+            {filtered.map(n=>(
+              <article key={n.id} className={`rounded-2xl border px-5 py-4 flex flex-wrap sm:flex-nowrap items-start gap-3 ${COLORS[n.color]||COLORS.default}`}>
+                <div className="flex-1 min-w-">
+                  <h2 className="font-semibold break-words">{n.title || "Untitled"}</h2>
+                  <p className="mt-1 text-sm text-zinc-300 whitespace-pre-wrap break-words line-clamp-2">{(n.content||"").slice(0,500)}</p>
+                  <p className="mt-2 text-xs text-zinc-500">{new Date(n.updatedAt).toLocaleString()}</p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button onClick={()=>togglePin(n)} title="Pin">{n.pinned?"📌":"📍"}</button>
                   <button onClick={()=>startEdit(n)} className="px-3 py-1.5 rounded-lg bg-white/10 text-sm">Edit</button>
                   <button onClick={()=>remove(n.id)} className="px-3 py-1.5 rounded-lg bg-rose-600/20 text-rose-300 text-sm">Delete</button>
                 </div>
